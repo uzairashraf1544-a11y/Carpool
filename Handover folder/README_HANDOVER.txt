@@ -41,7 +41,7 @@ installations.
    • App Title, Short Description, and Full Store Listing Description.
    • Target SDK: 36 (Android 16), Min SDK: 24 (Android 7.0).
    • Application ID: com.aistudio.carpool.kjqxcv
-   • Version Code: 5, Version Name: 5.1.
+   • Version Code: 6, Version Name: 5.2.
    • Full list of declared permissions and explanations for Data Safety declarations.
 
 7. HOW_TO_UPLOAD_TO_PLAY_STORE.md

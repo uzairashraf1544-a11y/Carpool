@@ -31,6 +31,7 @@ class TravelBuddyApplication : Application() {
         }
 
         com.example.util.TravelBuddyNotificationManager.initChannels(this)
+        com.example.service.TravelBuddyMessagingService.subscribeToBroadcastTopics()
         com.example.service.CommuteReminderScheduler.cancelLegacyWorkManagerCommuteJobs(this)
 
         com.example.service.CommuteReminderScheduler.reconcileAllReminders(this)

@@ -334,6 +334,50 @@ fun HomeScreen(
         adminRepository.getSystemConfigFlow()
     }.collectAsState(initial = SystemConfig())
 
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(systemConfig.latestVersionCode) {
+        if (systemConfig.latestVersionCode > com.example.BuildConfig.VERSION_CODE) {
+            showUpdateDialog = true
+        }
+    }
+
+    if (showUpdateDialog) {
+        AlertDialog(
+            onDismissRequest = { showUpdateDialog = false },
+            title = { Text("App Update Available", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("A new version of TravelBuddy is available on Google Play Store. Please update to get the latest fixes and features.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pkg = context.packageName
+                        try {
+                            val marketIntent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("market://details?id=$pkg")
+                            )
+                            context.startActivity(marketIntent)
+                        } catch (_: Exception) {
+                            val webIntent = android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+                            )
+                            context.startActivity(webIntent)
+                        }
+                    }
+                ) {
+                    Text("Update Now")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateDialog = false }) {
+                    Text("Later")
+                }
+            }
+        )
+    }
+
     val topCo2Savers by remember {
         adminRepository.getTopCo2SaversFlow()
     }.collectAsState(initial = adminRepository.getDefaultLeaderboardEntries())
@@ -1419,11 +1463,67 @@ fun HomeScreen(
                         groupCount = pickupGroups.size
                     )
 
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                    val visibleDrivers = availableDrivers.filter { driverRide ->
+                    var directionFilter by remember { mutableStateOf("ALL") }
+                    val allEligibleDrivers = availableDrivers.filter { driverRide ->
                         driverRide.rideId != activePassengerRequest?.rideId &&
                             !driverRide.acceptedPassengerIds.contains(user.uid)
+                    }
+                    val townshipToPlantCount = allEligibleDrivers.count { it.pickupSide == "TOWNSHIP" }
+                    val plantToTownshipCount = allEligibleDrivers.count { it.pickupSide == "PLANT" }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val isTownshipSelected = directionFilter == "TOWNSHIP"
+                        Card(
+                            onClick = { directionFilter = if (isTownshipSelected) "ALL" else "TOWNSHIP" },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isTownshipSelected) Primary.copy(alpha = 0.14f) else Surface
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (isTownshipSelected) 1.5.dp else 1.dp,
+                                if (isTownshipSelected) Primary else Outline.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text("Township → Plant", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("$townshipToPlantCount", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (isTownshipSelected) Primary else TextPrimary)
+                            }
+                        }
+
+                        val isPlantSelected = directionFilter == "PLANT"
+                        Card(
+                            onClick = { directionFilter = if (isPlantSelected) "ALL" else "PLANT" },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isPlantSelected) Primary.copy(alpha = 0.14f) else Surface
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (isPlantSelected) 1.5.dp else 1.dp,
+                                if (isPlantSelected) Primary else Outline.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text("Plant → Township", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("$plantToTownshipCount", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (isPlantSelected) Primary else TextPrimary)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    val visibleDrivers = when (directionFilter) {
+                        "TOWNSHIP" -> allEligibleDrivers.filter { it.pickupSide == "TOWNSHIP" }
+                        "PLANT" -> allEligibleDrivers.filter { it.pickupSide == "PLANT" }
+                        else -> allEligibleDrivers
                     }
 
                     Row(

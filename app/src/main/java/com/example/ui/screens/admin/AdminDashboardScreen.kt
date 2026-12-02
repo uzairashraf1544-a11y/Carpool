@@ -81,6 +81,16 @@ fun AdminDashboardScreen(
     var lastUserDoc by remember { mutableStateOf<DocumentSnapshot?>(null) }
     var hasMoreMembers by remember { mutableStateOf(true) }
     var isLoadingMembers by remember { mutableStateOf(false) }
+    var isRefreshingMembers by remember { mutableStateOf(false) }
+    var lastMemberSyncAt by remember { mutableLongStateOf(0L) }
+    var totalUsersCountFromServer by remember { mutableIntStateOf(0) }
+
+    fun mergeMembers(existing: List<User>, incoming: List<User>): List<User> {
+        if (incoming.isEmpty()) return existing
+        val byUid = existing.associateBy { it.uid }.toMutableMap()
+        incoming.forEach { byUid[it.uid] = it }
+        return byUid.values.toList()
+    }
 
     LaunchedEffect(selectedTab) {
         if (selectedTab in listOf(2, 7) && membersList.isEmpty()) {
@@ -88,7 +98,11 @@ fun AdminDashboardScreen(
             adminRepository.fetchUsersPage(pageSize = 25L).onSuccess { (initialUsers, lastDoc) ->
                 membersList = initialUsers
                 lastUserDoc = lastDoc
+                lastMemberSyncAt = System.currentTimeMillis()
                 if (initialUsers.size < 25) hasMoreMembers = false
+            }
+            adminRepository.fetchTotalUsersCount().onSuccess { count ->
+                totalUsersCountFromServer = count
             }
             isLoadingMembers = false
         }
@@ -732,6 +746,14 @@ fun AdminDashboardScreen(
                                 scope.launch {
                                     adminRepository.approveUser(user, member)
                                         .onSuccess {
+                                            val approvedMember = member.copy(
+                                                accountStatus = User.STATUS_ACTIVE
+                                            )
+                                            val wasInList = membersList.any { it.uid == member.uid }
+                                            membersList = mergeMembers(membersList, listOf(approvedMember))
+                                            if (!wasInList && totalUsersCountFromServer > 0) {
+                                                totalUsersCountFromServer += 1
+                                            }
                                             statusMessage = "Approved ${member.name} successfully."
                                             Toast.makeText(context, "Account approved", Toast.LENGTH_SHORT).show()
                                         }
@@ -1186,7 +1208,44 @@ fun AdminDashboardScreen(
                             Spacer(Modifier.height(14.dp))
                         }
 
-                        SectionTitle("EXECUTIVE SNAPSHOT")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SectionTitle("EXECUTIVE SNAPSHOT")
+                            OutlinedButton(
+                                onClick = {
+                                    if (!isReportRefreshing) {
+                                        isReportRefreshing = true
+                                        scope.launch {
+                                            adminRepository.fetchManagementReport(forceServer = true)
+                                                .onSuccess { (rows, ts) ->
+                                                    cachedReportRows = rows
+                                                    reportLastUpdatedTimestamp = ts
+                                                    ReportCacheManager.saveReportCache(context, rows, ts)
+                                                    Toast.makeText(context, "Overview refreshed", Toast.LENGTH_SHORT).show()
+                                                }
+                                                .onFailure {
+                                                    Toast.makeText(context, "Refresh failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                                                }
+                                            isReportRefreshing = false
+                                        }
+                                    }
+                                },
+                                enabled = !isReportRefreshing,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                if (isReportRefreshing) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Overview", modifier = Modifier.size(16.dp))
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text("Refresh", fontSize = 12.sp)
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AdminMetricCard("Total Members", totalMembersCount.toString(), Icons.Rounded.Groups, Modifier.weight(1f))
                             AdminMetricCard("Active Participants", activeParticipantCount.toString(), Icons.Rounded.PersonPinCircle, Modifier.weight(1f))
@@ -1420,8 +1479,52 @@ fun AdminDashboardScreen(
                     // TAB 2: MEMBERS (ADMIN → MEMBERS)
                     // =========================================================
                     2 -> {
-                        SectionTitle("MEMBER MANAGEMENT")
-                        Text("${filteredMembers.size} members shown • $activeMembersCount active • $pendingApprovalsCount pending • $blockedMembersCount blocked • $removedMembersCount removed", color = TextSecondary, fontSize = 13.5.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SectionTitle("MEMBER MANAGEMENT")
+                            OutlinedButton(
+                                onClick = {
+                                    if (!isRefreshingMembers) {
+                                        isRefreshingMembers = true
+                                        scope.launch {
+                                            adminRepository.fetchTotalUsersCount().onSuccess { count ->
+                                                totalUsersCountFromServer = count
+                                            }
+                                            adminRepository.fetchUpdatedUsersSince(lastMemberSyncAt).onSuccess { deltaUsers ->
+                                                if (deltaUsers.isNotEmpty()) {
+                                                    membersList = mergeMembers(membersList, deltaUsers)
+                                                }
+                                                lastMemberSyncAt = System.currentTimeMillis()
+                                                Toast.makeText(
+                                                    context,
+                                                    if (deltaUsers.isEmpty()) "Members up to date" else "Synced ${deltaUsers.size} updated member(s)",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }.onFailure {
+                                                Toast.makeText(context, "Refresh failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                                            }
+                                            isRefreshingMembers = false
+                                        }
+                                    }
+                                },
+                                enabled = !isRefreshingMembers,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                if (isRefreshingMembers) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Members", modifier = Modifier.size(16.dp))
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text("Refresh", fontSize = 12.sp)
+                            }
+                        }
+                        val totalCountLabel = if (totalUsersCountFromServer > 0) "$totalUsersCountFromServer total • " else ""
+                        Text("${totalCountLabel}${filteredMembers.size} shown • $activeMembersCount active • $pendingApprovalsCount pending • $blockedMembersCount blocked • $removedMembersCount removed", color = TextSecondary, fontSize = 13.5.sp)
 
                         Spacer(Modifier.height(12.dp))
 

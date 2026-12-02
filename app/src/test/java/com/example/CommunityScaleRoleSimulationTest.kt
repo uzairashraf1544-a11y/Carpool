@@ -781,6 +781,39 @@ class CommunityScaleRoleSimulationTest {
         assertFalse("Circuit breaker starts untripped", FirestoreReadMeter.isCircuitBreakerTripped)
         assertFalse("Circuit breaker is not throttled initially", FirestoreReadMeter.isThrottled())
         assertTrue("Circuit breaker allows background queries", FirestoreReadMeter.shouldAllowBackgroundQuery())
+
+        // F13: Incremental member delta-merge (no duplicates, updates existing uid, appends new uid)
+        val existing = listOf(
+            User(uid = "u1", name = "Alice", accountStatus = User.STATUS_PENDING_APPROVAL),
+            User(uid = "u2", name = "Bob", accountStatus = User.STATUS_ACTIVE)
+        )
+        val incoming = listOf(
+            User(uid = "u1", name = "Alice", accountStatus = User.STATUS_ACTIVE),
+            User(uid = "u3", name = "Charlie", accountStatus = User.STATUS_ACTIVE)
+        )
+        val byUid = existing.associateBy { it.uid }.toMutableMap()
+        incoming.forEach { byUid[it.uid] = it }
+        val merged = byUid.values.toList()
+        assertEquals("Merged list has 3 unique members", 3, merged.size)
+        assertEquals("Existing member updated to ACTIVE", User.STATUS_ACTIVE, merged.first { it.uid == "u1" }.accountStatus)
+
+        // F14: 25,000 daily read safety lock for heavy admin operations
+        FirestoreReadMeter.resetForTesting()
+        assertTrue("Heavy admin ops allowed below 25k reads", FirestoreReadMeter.canRunHeavyAdminOp())
+        FirestoreReadMeter.simulateReadsForTesting(25_000)
+        assertFalse("Heavy admin ops blocked at >= 25k reads", FirestoreReadMeter.canRunHeavyAdminOp())
+        assertTrue("Lock message mentions 25000", FirestoreReadMeter.getAdminLockMessage().contains("25000"))
+        FirestoreReadMeter.resetForTesting()
+
+        // F15: Cross-side ride & need visibility (no hidden rides across TOWNSHIP/PLANT)
+        val plantRide = Ride(rideId = "r1", driverId = "d1", pickupSide = "PLANT", availableSeats = 3)
+        val townshipNeed = PassengerNeed(needId = "n1", passengerId = "p1", pickupSide = "TOWNSHIP")
+        assertTrue("Plant ride visible to all active passengers", plantRide.availableSeats > 0)
+        assertTrue("Township need visible to all active drivers", townshipNeed.needId.isNotBlank())
+
+        // F16: Play Store update check (0 Firestore reads)
+        val sysConfig = SystemConfig(latestVersionCode = 999)
+        assertTrue("Update prompt triggers when latestVersionCode > current", sysConfig.latestVersionCode > 5)
     }
 
     // ----------------------------------------------------

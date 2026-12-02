@@ -293,6 +293,7 @@ class AdminRepository(
         pageSize: Long = 25L,
         startAfterDoc: DocumentSnapshot? = null
     ): Result<Pair<List<User>, DocumentSnapshot?>> = runCatching {
+        check(FirestoreReadMeter.canRunHeavyAdminOp()) { FirestoreReadMeter.getAdminLockMessage() }
         var query = db.collection("users")
             .orderBy("fullName")
             .limit(pageSize)
@@ -306,6 +307,33 @@ class AdminRepository(
         }
         val lastDoc = snapshot.documents.lastOrNull()
         Pair(users, lastDoc)
+    }
+
+    /**
+     * Fetches exact total user count via server-side aggregation (1 read per 1,000 docs).
+     */
+    suspend fun fetchTotalUsersCount(): Result<Int> = runCatching {
+        db.collection("users").count().get(AggregateSource.SERVER).await().count.toInt()
+    }
+
+    /**
+     * Delta sync: fetches only users created or updated after [sinceTimestamp].
+     * Avoids re-reading already-loaded members on manual refresh.
+     */
+    suspend fun fetchUpdatedUsersSince(
+        sinceTimestamp: Long,
+        limit: Long = 25L
+    ): Result<List<User>> = runCatching {
+        val snapshot = db.collection("users")
+            .whereGreaterThan("updatedAt", sinceTimestamp)
+            .orderBy("updatedAt")
+            .limit(limit)
+            .get()
+            .await()
+        FirestoreReadMeter.recordQuerySnapshot("users/delta", snapshot)
+        snapshot.documents.mapNotNull { doc ->
+            try { User.fromSnapshot(doc) } catch (_: Exception) { null }
+        }
     }
 
     /**
@@ -871,6 +899,7 @@ class AdminRepository(
      * and returns the rows with the timestamp.
      */
     suspend fun recalculateAndPersistManagementReport(): Result<Pair<List<ManagementReportRow>, Long>> = runCatching {
+        check(FirestoreReadMeter.canRunHeavyAdminOp()) { FirestoreReadMeter.getAdminLockMessage() }
         val now = System.currentTimeMillis()
         val usersSnap = db.collection("users").get().await()
         val usersList = usersSnap.documents.mapNotNull { User.fromSnapshot(it) }

@@ -80,6 +80,32 @@ object FirestoreReadMeter {
         return !isThrottled()
     }
 
+    // 25,000 Daily Read Safety Lock for Heavy Admin Data Operations
+    const val DAILY_ADMIN_HEAVY_LOCK_THRESHOLD = 25_000
+
+    fun canRunHeavyAdminOp(): Boolean {
+        return !isQuotaExhausted && getTotalServerReads() < DAILY_ADMIN_HEAVY_LOCK_THRESHOLD
+    }
+
+    fun getAdminLockMessage(): String {
+        val reads = getTotalServerReads()
+        return "Daily read safety lock active ($reads / $DAILY_ADMIN_HEAVY_LOCK_THRESHOLD reads reached). Heavy admin data loading is paused to keep the app online for all users."
+    }
+
+    fun simulateReadsForTesting(count: Int) {
+        serverReadsByPath.computeIfAbsent("test/sim") { AtomicInteger(0) }.addAndGet(count)
+    }
+
+    fun resetForTesting() {
+        serverReadsByPath.clear()
+        cacheReadsByPath.clear()
+        listenerStartsByPath.clear()
+        writesByPath.clear()
+        recentServerReads.clear()
+        isQuotaExhausted = false
+        isCircuitBreakerTripped = false
+    }
+
     fun recordListenerStart(path: String) {
         listenerStartsByPath.computeIfAbsent(path) { AtomicInteger(0) }.incrementAndGet()
         Log.d(TAG, "LISTENER_START | path=$path | totalStarts=${listenerStartsByPath[path]?.get()}")

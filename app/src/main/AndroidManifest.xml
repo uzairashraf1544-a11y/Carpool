@@ -56,6 +56,13 @@
             </intent-filter>
         </receiver>
 
+        <service
+            android:name="com.example.service.TravelBuddyMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

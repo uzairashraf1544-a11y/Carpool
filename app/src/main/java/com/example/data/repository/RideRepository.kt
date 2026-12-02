@@ -43,7 +43,7 @@ class RideRepository(
         const val OUTCOME_COMPLETED = "COMPLETED"
         const val OUTCOME_DID_NOT_TRAVEL = "DID_NOT_TRAVEL"
         const val DISCOVERY_LIMIT = 10L
-        const val DEFAULT_EXPIRY_MILLIS = 18 * 3600 * 1000L // 18 hours validity
+        const val DEFAULT_EXPIRY_MILLIS = 1 * 3600 * 1000L // 1 hour validity
     }
 
     // ----------------------------------------------------
@@ -490,8 +490,7 @@ class RideRepository(
                 val filtered = rides.filter { ride ->
                     ride.driverId != currentUid &&
                         ride.availableSeats > 0 &&
-                        (ride.expiresAt == 0L || ride.expiresAt > now) &&
-                        (normalizedSide == "OTHER" || ride.pickupSide == "OTHER" || ride.pickupSide == normalizedSide)
+                        (ride.expiresAt == 0L || ride.expiresAt > now)
                 }
                 Log.d(TAG, "DRIVER_DISCOVERY | date=$date | pickupSide=$normalizedSide | resultCount=${filtered.size}")
                 trySend(filtered)
@@ -578,8 +577,7 @@ class RideRepository(
                 val needs = snapshot?.documents?.mapNotNull { it.toObject(PassengerNeed::class.java) }.orEmpty()
                 val filtered = needs.filter { need ->
                     need.passengerId != currentUid &&
-                        (need.expiresAt == 0L || need.expiresAt > now) &&
-                        (normalizedSide == "OTHER" || need.pickupSide == "OTHER" || need.pickupSide == normalizedSide)
+                        (need.expiresAt == 0L || need.expiresAt > now)
                 }
                 Log.d(TAG, "PASSENGER_DISCOVERY | date=$date | pickupSide=$normalizedSide | resultCount=${filtered.size}")
                 trySend(filtered)

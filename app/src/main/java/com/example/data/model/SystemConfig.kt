@@ -6,5 +6,6 @@ data class SystemConfig(
     val bootstrapAdminUsed: Boolean = false,
     val bootstrapAdminUid: String = "",
     val approverDisplayName: String = "Administrator",
-    val approverEmail: String = ""
+    val approverEmail: String = "",
+    val latestVersionCode: Int = 0
 )
