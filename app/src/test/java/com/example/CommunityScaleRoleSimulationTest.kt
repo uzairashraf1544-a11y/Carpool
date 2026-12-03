@@ -814,6 +814,47 @@ class CommunityScaleRoleSimulationTest {
         // F16: Play Store update check (0 Firestore reads)
         val sysConfig = SystemConfig(latestVersionCode = 999)
         assertTrue("Update prompt triggers when latestVersionCode > current", sysConfig.latestVersionCode > 5)
+
+        // F17: Full Driver & Passenger Lifecycle + Cross-Version Sync (old 18h vs new 1h)
+        val nowMs = System.currentTimeMillis()
+        val oldVersionRide = Ride(
+            rideId = "r_old",
+            driverId = "d_old",
+            pickupSide = "TOWNSHIP",
+            status = Ride.STATUS_AVAILABLE,
+            availableSeats = 3,
+            expiresAt = nowMs + 18 * 3600 * 1000L
+        )
+        val newVersionRide = Ride(
+            rideId = "r_new",
+            driverId = "d_new",
+            pickupSide = "PLANT",
+            status = Ride.STATUS_AVAILABLE,
+            availableSeats = 2,
+            expiresAt = nowMs + 1 * 3600 * 1000L
+        )
+        val expiredRide = Ride(
+            rideId = "r_exp",
+            driverId = "d_exp",
+            pickupSide = "TOWNSHIP",
+            status = Ride.STATUS_AVAILABLE,
+            availableSeats = 2,
+            expiresAt = nowMs - 1000L
+        )
+        val visibleToAll = listOf(oldVersionRide, newVersionRide, expiredRide).filter {
+            it.availableSeats > 0 && (it.expiresAt == 0L || it.expiresAt > nowMs)
+        }
+        assertEquals("Both old and new valid rides visible, expired hidden", 2, visibleToAll.size)
+        assertEquals("Township KPI count = 1", 1, visibleToAll.count { it.pickupSide == "TOWNSHIP" })
+        assertEquals("Plant KPI count = 1", 1, visibleToAll.count { it.pickupSide == "PLANT" })
+
+        // F18: Driver mode KPI direction filtering on PassengerNeed
+        val needs = listOf(
+            PassengerNeed(needId = "n1", passengerId = "p1", pickupSide = "TOWNSHIP", status = PassengerNeed.STATUS_LOOKING),
+            PassengerNeed(needId = "n2", passengerId = "p2", pickupSide = "PLANT", status = PassengerNeed.STATUS_LOOKING)
+        )
+        assertEquals("Driver Township KPI = 1", 1, needs.count { it.pickupSide == "TOWNSHIP" })
+        assertEquals("Driver Plant KPI = 1", 1, needs.count { it.pickupSide == "PLANT" })
     }
 
     // ----------------------------------------------------

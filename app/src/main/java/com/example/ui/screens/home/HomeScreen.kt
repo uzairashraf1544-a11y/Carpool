@@ -1906,14 +1906,71 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // PEOPLE LOOKING FOR A RIDE (DISCOVERED BY PICKUP SIDE + OTHER WILDCARD)
-                Text("PEOPLE LOOKING FOR A RIDE (${activeDriverSide})", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                var driverNeedDirectionFilter by remember { mutableStateOf("ALL") }
+                val townshipNeedsCount = matchingPassengerNeeds.count { it.pickupSide == "TOWNSHIP" }
+                val plantNeedsCount = matchingPassengerNeeds.count { it.pickupSide == "PLANT" }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val isTownshipSelected = driverNeedDirectionFilter == "TOWNSHIP"
+                    Card(
+                        onClick = { driverNeedDirectionFilter = if (isTownshipSelected) "ALL" else "TOWNSHIP" },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isTownshipSelected) Primary.copy(alpha = 0.14f) else Surface
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (isTownshipSelected) 1.5.dp else 1.dp,
+                            if (isTownshipSelected) Primary else Outline.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Township → Plant", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("$townshipNeedsCount", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (isTownshipSelected) Primary else TextPrimary)
+                        }
+                    }
+
+                    val isPlantSelected = driverNeedDirectionFilter == "PLANT"
+                    Card(
+                        onClick = { driverNeedDirectionFilter = if (isPlantSelected) "ALL" else "PLANT" },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isPlantSelected) Primary.copy(alpha = 0.14f) else Surface
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            if (isPlantSelected) 1.5.dp else 1.dp,
+                            if (isPlantSelected) Primary else Outline.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text("Plant → Township", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text("$plantNeedsCount", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (isPlantSelected) Primary else TextPrimary)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // PEOPLE LOOKING FOR A RIDE
+                Text("PEOPLE LOOKING FOR A RIDE (${if (driverNeedDirectionFilter == "ALL") "ALL" else driverNeedDirectionFilter})", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (matchingPassengerNeeds.isEmpty()) {
+                val visibleNeeds = when (driverNeedDirectionFilter) {
+                    "TOWNSHIP" -> matchingPassengerNeeds.filter { it.pickupSide == "TOWNSHIP" }
+                    "PLANT" -> matchingPassengerNeeds.filter { it.pickupSide == "PLANT" }
+                    else -> matchingPassengerNeeds
+                }
+
+                if (visibleNeeds.isEmpty()) {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1922,11 +1979,11 @@ fun HomeScreen(
                         colors = CardDefaults.cardColors(containerColor = Surface)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text("No passengers currently looking for a ride on ${activeDriverSide}.", color = TextSecondary, fontSize = 14.sp)
+                            Text("No passengers currently looking for a ride.", color = TextSecondary, fontSize = 14.sp)
                         }
                     }
                 } else {
-                    matchingPassengerNeeds.forEach { need ->
+                    visibleNeeds.forEach { need ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()

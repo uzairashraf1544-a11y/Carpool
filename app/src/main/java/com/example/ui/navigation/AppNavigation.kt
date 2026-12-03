@@ -309,6 +309,9 @@ private fun MainNavigation(
                             }
                             .onFailure { error ->
                                 val message = when {
+                                    error.message?.contains("UNAVAILABLE", ignoreCase = true) == true ||
+                                    error.message?.contains("Unable to resolve host", ignoreCase = true) == true ->
+                                        "No internet connection. Please check your Wi-Fi or mobile data and try again."
                                     error.message?.contains("last seat", ignoreCase = true) == true ->
                                         "Sorry, the last seat was just taken."
                                     error.message?.contains("permission", ignoreCase = true) == true ->
