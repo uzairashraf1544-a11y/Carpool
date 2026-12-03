@@ -253,7 +253,11 @@ fun AdminDashboardScreen(
     } else {
         cachedReportRows.sumOf { it.co2Saved }
     }
-    val totalMembersCount = if (reportSummary.totalMembers > 0) reportSummary.totalMembers else maxOf(users.size, cachedReportRows.size)
+    val totalMembersCount = when {
+        totalUsersCountFromServer > 0 -> totalUsersCountFromServer
+        reportSummary.totalMembers > 0 -> reportSummary.totalMembers
+        else -> maxOf(users.size, cachedReportRows.size)
+    }
     val adminCount = users.count { it.isAdmin() }
     val activeMembersCount = if (users.isNotEmpty()) users.count { it.isActive() } else totalMembersCount
     val blockedMembersCount = users.count { it.isBlocked() }
@@ -1219,6 +1223,9 @@ fun AdminDashboardScreen(
                                     if (!isReportRefreshing) {
                                         isReportRefreshing = true
                                         scope.launch {
+                                            adminRepository.fetchTotalUsersCount().onSuccess { count ->
+                                                totalUsersCountFromServer = count
+                                            }
                                             adminRepository.fetchManagementReport(forceServer = true)
                                                 .onSuccess { (rows, ts) ->
                                                     cachedReportRows = rows
@@ -1493,18 +1500,30 @@ fun AdminDashboardScreen(
                                             adminRepository.fetchTotalUsersCount().onSuccess { count ->
                                                 totalUsersCountFromServer = count
                                             }
-                                            adminRepository.fetchUpdatedUsersSince(lastMemberSyncAt).onSuccess { deltaUsers ->
-                                                if (deltaUsers.isNotEmpty()) {
-                                                    membersList = mergeMembers(membersList, deltaUsers)
+                                            if (membersList.isEmpty()) {
+                                                adminRepository.fetchUsersPage(pageSize = 25L).onSuccess { (initialUsers, lastDoc) ->
+                                                    membersList = initialUsers
+                                                    lastUserDoc = lastDoc
+                                                    lastMemberSyncAt = System.currentTimeMillis()
+                                                    hasMoreMembers = initialUsers.size >= 25
+                                                    Toast.makeText(context, "Loaded ${initialUsers.size} member(s)", Toast.LENGTH_SHORT).show()
+                                                }.onFailure {
+                                                    Toast.makeText(context, "Refresh failed: ${it.message}", Toast.LENGTH_SHORT).show()
                                                 }
-                                                lastMemberSyncAt = System.currentTimeMillis()
-                                                Toast.makeText(
-                                                    context,
-                                                    if (deltaUsers.isEmpty()) "Members up to date" else "Synced ${deltaUsers.size} updated member(s)",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }.onFailure {
-                                                Toast.makeText(context, "Refresh failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                adminRepository.fetchUpdatedUsersSince(lastMemberSyncAt).onSuccess { deltaUsers ->
+                                                    if (deltaUsers.isNotEmpty()) {
+                                                        membersList = mergeMembers(membersList, deltaUsers)
+                                                    }
+                                                    lastMemberSyncAt = System.currentTimeMillis()
+                                                    Toast.makeText(
+                                                        context,
+                                                        if (deltaUsers.isEmpty()) "Members up to date" else "Synced ${deltaUsers.size} updated member(s)",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }.onFailure {
+                                                    Toast.makeText(context, "Refresh failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                                                }
                                             }
                                             isRefreshingMembers = false
                                         }
@@ -1529,7 +1548,10 @@ fun AdminDashboardScreen(
                         Spacer(Modifier.height(12.dp))
 
                         // Status Filter Chips
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             listOf("All", "Active", "Pending", "Blocked", "Removed").forEach { st ->
                                 FilterChip(
                                     selected = memberStatusFilter == st,

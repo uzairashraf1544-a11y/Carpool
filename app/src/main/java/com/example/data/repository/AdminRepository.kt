@@ -295,7 +295,6 @@ class AdminRepository(
     ): Result<Pair<List<User>, DocumentSnapshot?>> = runCatching {
         check(FirestoreReadMeter.canRunHeavyAdminOp()) { FirestoreReadMeter.getAdminLockMessage() }
         var query = db.collection("users")
-            .orderBy("fullName")
             .limit(pageSize)
         if (startAfterDoc != null) {
             query = query.startAfter(startAfterDoc)
