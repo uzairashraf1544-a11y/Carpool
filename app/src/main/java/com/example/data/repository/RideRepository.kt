@@ -475,7 +475,6 @@ class RideRepository(
         val reg = db.collection("rides")
             .whereEqualTo("date", date)
             .whereIn("status", listOf(Ride.STATUS_AVAILABLE, Ride.STATUS_PARTIALLY_FULL))
-            .orderBy("departureTime")
             .limit(limit)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -563,7 +562,6 @@ class RideRepository(
         val reg = db.collection("passengerNeeds")
             .whereEqualTo("date", date)
             .whereEqualTo("status", PassengerNeed.STATUS_LOOKING)
-            .orderBy("createdAt")
             .limit(limit)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
